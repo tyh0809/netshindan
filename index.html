@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ネットエラー診断ツール</title>
+<meta name="theme-color" content="#0A0A14">
+<meta name="description" content="インターネットがつながらない場合のスタッフ向け診断ツール">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ネットエラー">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0A0A14; --panel:#101828; --ink:#F8F8F8; --dim:#7A7A96; --slot:#2B2B3C;
+    --blue:#3CC8F0; --blue-bg:#0B1E2C;
+    --green:#3CE05A; --green-bg:#0B2413;
+    --red:#F04848; --red-bg:#2A0C0C;
+    --amber:#FFD230; --amber-bg:#1A1408;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{background:var(--bg);}
+  body{
+    margin:0;color:var(--ink);
+    font-family:"DotGothic16","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",monospace;
+    line-height:1.75;
+    padding:calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom));
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:680px;margin:0 auto;}
+
+  .hud{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--amber);letter-spacing:.06em;flex-wrap:wrap;}
+  .hud .mode{color:var(--blue);}
+  .blocks{margin-left:auto;display:flex;gap:3px;}
+  .blocks i{width:11px;height:11px;background:var(--slot);display:block;}
+
+  .title{font-size:14px;color:var(--dim);letter-spacing:.14em;margin:12px 0 0;}
+  .dev{font-size:13px;color:var(--ink);margin-top:2px;}
+  .hr{height:4px;background:var(--slot);margin:14px 0 16px;}
+
+  .panel{border:3px solid var(--slot);background:var(--panel);padding:18px 16px;}
+  .panel.blue{border-color:var(--blue);background:var(--blue-bg);}
+  .panel.green{border-color:var(--green);background:var(--green-bg);}
+  .panel.red{border-color:var(--red);background:var(--red-bg);}
+  .kind{font-size:14px;letter-spacing:.14em;}
+  .blue .kind{color:var(--blue);}
+  .green .kind{color:var(--green);}
+  .red .kind{color:var(--red);}
+  .task{font-size:23px;line-height:1.6;margin:10px 0 0;}
+  .ask{margin-top:14px;font-size:17px;color:var(--amber);}
+
+  .note{border:3px solid var(--amber);background:var(--amber-bg);color:var(--amber);
+    padding:12px 14px;margin-top:12px;font-size:15px;line-height:1.8;}
+  .note b{display:block;font-weight:normal;letter-spacing:.14em;font-size:13px;margin-bottom:2px;}
+
+  .opts{display:grid;gap:14px;margin-top:18px;}
+  button.opt{
+    display:block;width:100%;font-family:inherit;font-size:19px;line-height:1.5;
+    text-align:center;padding:16px 14px;border:none;border-radius:0;cursor:pointer;
+    background:var(--ink);color:var(--bg);box-shadow:5px 5px 0 var(--blue);
+    transition:transform .06s,box-shadow .06s;
+  }
+  button.opt.b2{background:var(--slot);color:var(--ink);box-shadow:5px 5px 0 var(--red);}
+  button.opt:active{transform:translate(3px,3px);box-shadow:2px 2px 0 currentColor;}
+  button.opt:focus-visible{outline:3px solid var(--amber);outline-offset:3px;}
+
+  .result{text-align:center;padding:34px 16px;}
+  .result .rlabel{font-size:14px;letter-spacing:.24em;color:var(--red);}
+  .result .rname{font-size:44px;line-height:1.25;margin:14px 0 0;color:var(--ink);
+    text-shadow:4px 4px 0 var(--red);letter-spacing:.06em;}
+  .result .rdesc{margin-top:16px;font-size:15px;color:var(--dim);}
+
+  .nav{display:flex;gap:12px;margin-top:20px;}
+  .nav button{
+    flex:1;font-family:inherit;font-size:15px;padding:13px 8px;cursor:pointer;
+    background:transparent;color:var(--dim);border:3px solid var(--slot);border-radius:0;
+  }
+  .nav button:disabled{opacity:.35;cursor:default;}
+  .nav button:focus-visible{outline:3px solid var(--amber);outline-offset:3px;}
+
+  .legend{margin-top:20px;display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--dim);}
+  .legend span{display:flex;align-items:center;gap:7px;}
+  .legend i{width:12px;height:12px;display:block;}
+  .foot{margin-top:14px;font-size:12px;color:var(--slot);letter-spacing:.1em;}
+
+  @media (max-width:400px){
+    .task{font-size:20px;} .result .rname{font-size:34px;} button.opt{font-size:17px;}
+  }
+  @media (prefers-reduced-motion:reduce){ button.opt{transition:none;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hud">
+    <span id="step">STEP 00</span>
+    <span class="mode" id="mode">START</span>
+    <span class="blocks" id="blocks"></span>
+  </div>
+
+  <p class="title">症状：インターネットがつながらない</p>
+  <p class="dev" id="dev">&nbsp;</p>
+  <div class="hr"></div>
+
+  <div id="screen"></div>
+
+  <div class="nav">
+    <button id="back" onclick="goBack()">◀ 戻る</button>
+    <button onclick="restart()">最初から</button>
+  </div>
+
+  <div class="legend">
+    <span><i style="background:#3CC8F0"></i>店頭でやること</span>
+    <span><i style="background:#3CE05A"></i>ご自宅でやること</span>
+    <span><i style="background:#F04848"></i>結論</span>
+  </div>
+  <p class="foot">NET ERROR DIAGNOSIS — SL三島BASE</p>
+</div>
+
+<script>
+/* ============================================================
+   診断フローデータ（資料の分岐をそのまま再現）
+   color: blue=店頭でやること / green=ご自宅でやること / red=結論
+   ============================================================ */
+
+const JIMAS = "JIMASの内容やお客様から聞いた情報で光電話なしなら、PPPoE設定がSGW（SSW）にされている可能性がある為、SGW（SSW）内の設定も必要。";
+const KAISEN = "この時点で回線を聞く。フレッツ光・光コラボなら光電話の有無を確認。OZZIO光使用ならストアツールで確認。";
+const PMIS_NOTE = "PMIS上での最終接続履歴を確認";
+
+const NODES = {
+
+/* ---------- 起動画面 ---------- */
+start: {
+  color:"blue", task:"お持ち込みの機器を選択してください",
+  opts:[
+    {t:"1. パソコン＋SGW（SSW）持ち込み", n:"s1_1", dev:"パソコン＋SGW（SSW）持ち込み"},
+    {t:"2. SGW（SSW）のみ持ち込み",       n:"s2_1", dev:"SGW（SSW）のみ持ち込み"},
+    {t:"3. パソコンのみ持ち込み",         n:"s3_1", dev:"パソコンのみ持ち込み"}
+  ]
+},
+
+/* ============ 1枚目：パソコン＋SGW（SSW）持ち込み ============ */
+s1_1:{ color:"blue", task:"PMISの確認", notes:[PMIS_NOTE],
+  opts:[{t:"次へ", n:"s1_2"}] },
+
+s1_2:{ color:"blue", task:"SGW（SSW）を店頭にて接続し、お持ちのPCとの接続を確認する",
+  ask:"インターネットにつながりますか？",
+  opts:[{t:"つながる", n:"s1_A3"},{t:"つながらない", n:"s1_B3"}] },
+
+/* A. 店頭でつながる場合 */
+s1_A3:{ color:"blue", task:"ネットワーク接続の優先順位をチェックする",
+  opts:[{t:"次へ", n:"s1_A4"}] },
+
+s1_A4:{ color:"green", task:"SGW（SSW）の優先順位を1番上にする",
+  opts:[{t:"次へ", n:"s1_A5"}] },
+
+s1_A5:{ color:"green", task:"自宅でもう一度接続チェックをする",
+  opts:[{t:"つながった", n:"r_kanryo"},{t:"つながらない", n:"s1_onu"}] },
+
+/* 共通ノード：ONUの再起動＋CATVの接続方法 */
+s1_onu:{ color:"green", task:"ONUの再起動＋CATVの接続方法を試す",
+  opts:[{t:"つながった", n:"r_kanryo"},{t:"つながらない", n:"s1_pat"}] },
+
+s1_pat:{ color:"green", task:"回線の状況を選択してください",
+  opts:[
+    {t:"1. 光電話使用確認済み", n:"s1_p1"},
+    {t:"2. CATV",             n:"s1_netco"},
+    {t:"3. 回線不明",          n:"s1_p3"}
+  ] },
+
+s1_p1:{ color:"green", task:"PPPランプ点灯の状態をチェック",
+  opts:[{t:"消灯", n:"r_shuccho"},{t:"緑とオレンジが点灯", n:"s1_netco"}] },
+
+s1_netco:{ color:"green", task:"契約ネット会社に連絡していただき、ONUの接続をチェックしてもらう",
+  opts:[{t:"回線問題なし", n:"r_shuccho"},{t:"回線に問題あり", n:"r_netkaisha"}] },
+
+s1_p3:{ color:"green", task:"SGW（SSW）へ接続しているONU（モデム）の型番を確認していただき、回線を特定する",
+  opts:[{t:"CATVと判明", n:"s1_p3_catv"},{t:"CATV以外", n:"r_soudan"}] },
+
+s1_p3_catv:{ color:"green", task:"CATVの接続を試してもらう",
+  opts:[{t:"つながった", n:"r_kanryo"},{t:"つながらない", n:"s1_netco"}] },
+
+/* B. 店頭でつながらない場合 */
+s1_B3:{ color:"blue", task:"クリニックのiPad・MacBookにてSGW（SSW）との接続をチェック",
+  opts:[{t:"つながる", n:"s1_B4"},{t:"つながらない", n:"s1_B5"}] },
+
+s1_B4:{ color:"blue", task:"パソコン：回線＝9：1の割合でどちらか故障",
+  opts:[{t:"次へ", n:"r_tenken"}] },
+
+s1_B5:{ color:"blue", task:"SGW（SSW）交換", notes:[JIMAS],
+  opts:[{t:"つながった", n:"r_kanryo"},{t:"つながらない", n:"s1_onu"}] },
+
+/* ============ 2枚目：SGW（SSW）のみ持ち込み ============ */
+s2_1:{ color:"blue", task:"PMISの確認", notes:[PMIS_NOTE],
+  ask:"最終接続履歴はいつですか？",
+  opts:[{t:"本日", n:"s2_A3"},{t:"昨日より以前", n:"s2_B3"}] },
+
+/* A. 本日 */
+s2_A3:{ color:"blue", task:"SGW（SSW）接続をチェック", notes:["クリニックのiPad・MacBookでチェック"],
+  opts:[{t:"つながる", n:"s2_A4"},{t:"つながらない", n:"s2_A5"}] },
+
+s2_A4:{ color:"green", task:"自宅で再チェック",
+  opts:[{t:"つながる", n:"r_kanryo"},{t:"つながらない", n:"s2_onu"}] },
+
+s2_A5:{ color:"blue", task:"SGW（SSW）交換", notes:[JIMAS],
+  opts:[{t:"つながる", n:"r_kanryo"},{t:"つながらない", n:"s2_onu"}] },
+
+/* 共通ノード：ONUの再起動、CATVならCATVの接続方法 */
+s2_onu:{ color:"green", task:"ONUの再起動、CATVならCATVの接続方法を試す",
+  opts:[{t:"つながる", n:"r_kanryo"},{t:"つながらない", n:"s2_pat"}] },
+
+/* B. 昨日より以前 */
+s2_B3:{ color:"blue", task:"SGW（SSW）接続をチェック", notes:[KAISEN],
+  opts:[{t:"つながる", n:"s2_onu"},{t:"つながらない", n:"s2_B5"}] },
+
+s2_B5:{ color:"blue", task:"SGW（SSW）交換", notes:[JIMAS],
+  opts:[{t:"つながる", n:"r_kanryo"},{t:"つながらない", n:"s2_onu"}] },
+
+/* 2枚目の3パターン分岐 */
+s2_pat:{ color:"green", task:"回線の状況を選択してください",
+  opts:[
+    {t:"1. 光電話使用確認済み", n:"s2_p1"},
+    {t:"2. CATV",             n:"s2_pc"},
+    {t:"3. 回線不明",          n:"s2_p3"}
+  ] },
+
+s2_p1:{ color:"green", task:"PPPランプ点灯の状態をチェック",
+  opts:[{t:"消灯", n:"r_shuccho"},{t:"緑とオレンジが点灯", n:"s2_pc"}] },
+
+s2_pc:{ color:"green", task:"PCを持ってきてもらう",
+  opts:[{t:"次へ", n:"s2_tenken"}] },
+
+s2_tenken:{ color:"blue", task:"点検",
+  opts:[{t:"問題あり", n:"r_shusei"},{t:"問題なし", n:"s2_netco"}] },
+
+s2_netco:{ color:"green", task:"契約ネット会社に連絡していただき、ONUの接続をチェックしてもらう",
+  opts:[{t:"回線問題なし", n:"r_shuccho"},{t:"回線に問題あり", n:"r_netkaisha"}] },
+
+s2_p3:{ color:"green", task:"SGW（SSW）へ接続しているONU（モデム）の型番を確認してもらい、回線を特定する",
+  opts:[
+    {t:"CATVと判明", n:"s2_p3_catv"},
+    {t:"光電話使用と判明", n:"s2_p1"},
+    {t:"そのほかの回線", n:"s2_pc"}
+  ] },
+
+s2_p3_catv:{ color:"green", task:"CATVの接続を試してもらう",
+  opts:[{t:"つながった", n:"r_kanryo"},{t:"つながらない", n:"s2_pc"}] },
+
+/* ============ 3枚目：パソコンのみ持ち込み ============ */
+s3_1:{ color:"blue", task:"エミュレーションで接続チェック",
+  opts:[{t:"つながる", n:"s3_2"},{t:"つながらない", n:"s3_koshou"}] },
+
+s3_koshou:{ color:"blue", task:"パソコン：回線＝9：1の割合でどちらか故障",
+  opts:[{t:"次へ", n:"r_tenken"}] },
+
+s3_2:{ color:"blue", task:"PMISの確認",
+  opts:[{t:"つながっている", n:"s3_A3"},{t:"つながっていない", n:"s3_5"}] },
+
+s3_A3:{ color:"blue", task:"ネットワーク接続の優先順位のチェック",
+  opts:[
+    {t:"問題なし", n:"s3_5"},
+    {t:"SGW（SSW）の優先順位を一番上に変更", n:"s3_A4"}
+  ] },
+
+s3_A4:{ color:"green", task:"自宅でもう一度接続をチェックする",
+  opts:[{t:"つながった", n:"r_kanryo"},{t:"つながらない", n:"s3_5"}] },
+
+s3_5:{ color:"blue", task:"SGW（SSW）の故障・設定の問題の可能性（PPPoEやCATVなど）",
+  notes:[KAISEN],
+  opts:[{t:"次へ", n:"s3_6"}] },
+
+s3_6:{ color:"green", task:"SGW（SSW）とONUの再起動を試してもらう",
+  notes:[
+    "CATVの場合はCATVでの接続を試してもらう ※別紙参照",
+    "裏のスイッチをチェック。Router・Converter・APのうち、Router（一番左）になっているか確認"
+  ],
+  opts:[
+    {t:"つながった", n:"r_kanryo"},
+    {t:"つながらない（CATV）", n:"s3_C1"},
+    {t:"つながらない（回線不明）", n:"s3_D1"},
+    {t:"つながらない（光電話使用確認済み）", n:"s3_E1"}
+  ] },
+
+/* C. つながらない（CATV） */
+s3_C1:{ color:"green", task:"SGW（SSW）とPCを持ってきてもらう",
+  opts:[{t:"次へ", n:"s3_C2"}] },
+
+s3_C2:{ color:"blue", task:"SGW（SSW）を店頭にてチェック",
+  opts:[{t:"つながる", n:"s3_C3"},{t:"つながらない", n:"s3_C4"}] },
+
+s3_C3:{ color:"green", task:"契約ネット会社に連絡していただき、ONUの接続をチェックしてもらう",
+  opts:[{t:"回線問題なし", n:"r_shuccho"},{t:"回線に問題あり", n:"r_netkaisha"}] },
+
+s3_C4:{ color:"blue", task:"SGW（SSW）交換", notes:[JIMAS],
+  opts:[{t:"つながった", n:"r_kanryo"},{t:"つながらない", n:"r_shuccho"}] },
+
+/* D. つながらない（回線不明） */
+s3_D1:{ color:"green", task:"SGW（SSW）へ接続しているONU（モデム）の型番を確認してもらい、回線を特定する",
+  opts:[
+    {t:"光電話使用と判明", n:"s3_E1"},
+    {t:"その他回線", n:"s3_C1"},
+    {t:"CATV利用と判明", n:"s3_D2"}
+  ] },
+
+s3_D2:{ color:"green", task:"CATVの接続を試してもらう",
+  opts:[{t:"つながった", n:"r_kanryo"},{t:"つながらない", n:"s3_C1"}] },
+
+/* E. つながらない（光電話使用確認済み） */
+s3_E1:{ color:"green", task:"PPPランプ点灯の状態をチェック",
+  opts:[{t:"消灯", n:"r_shuccho"},{t:"緑とオレンジが点灯", n:"s3_C1"}] },
+
+/* ============ 結論 ============ */
+r_kanryo:   { result:"完了" },
+r_tenken:   { result:"点検" },
+r_shuccho:  { result:"出張" },
+r_shusei:   { result:"修正" },
+r_netkaisha:{ result:"ネット会社にて解決" },
+r_soudan:   { result:"わかる人に相談" }
+};
+
+/* ============================================================
+   画面制御
+   ============================================================ */
+const LABEL = {blue:"店頭でやること", green:"ご自宅でやること", red:"結論"};
+const MODE  = {blue:"SHOP", green:"HOME", red:"RESULT"};
+const BLOCK_COLORS = ["#F04848","#3CC8F0","#FFD230","#3CE05A"];
+
+let history = ["start"];
+let device = "";
+
+function cur(){ return history[history.length-1]; }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function pad2(n){ return (n<10?"0":"") + n; }
+
+function render(){
+  const node = NODES[cur()];
+  const steps = history.length - 1;
+  const isResult = !!node.result;
+  const color = isResult ? "red" : node.color;
+
+  document.getElementById("step").textContent = "STEP " + pad2(steps);
+  document.getElementById("mode").textContent = steps === 0 ? "START" : MODE[color];
+  document.getElementById("dev").innerHTML = device ? esc(device) : "&nbsp;";
+  document.getElementById("back").disabled = history.length <= 1;
+
+  let b = "";
+  const total = Math.max(8, steps);
+  for(let i=0;i<total;i++){
+    b += '<i style="background:' + (i < steps ? BLOCK_COLORS[i % 4] : "#2B2B3C") + '"></i>';
+  }
+  document.getElementById("blocks").innerHTML = b;
+
+  const el = document.getElementById("screen");
+  if(isResult){
+    el.innerHTML =
+      '<div class="panel red result">' +
+        '<div class="rlabel">DIAGNOSIS RESULT</div>' +
+        '<p class="rname">' + esc(node.result) + '</p>' +
+        '<p class="rdesc">この結果で対応を進めてください。</p>' +
+      '</div>' +
+      '<div class="opts"><button class="opt" onclick="restart()">最初から診断する</button></div>';
+  } else {
+    let h = '<div class="panel ' + color + '">';
+    h += '<div class="kind">' + LABEL[color] + '</div>';
+    h += '<p class="task">' + esc(node.task) + '</p>';
+    if(node.ask){ h += '<p class="ask">' + esc(node.ask) + '</p>'; }
+    if(node.notes){
+      node.notes.forEach(function(n,i){
+        const t = node.notes.length > 1 ? "! 注意 " + (i+1) : "! 注意";
+        h += '<div class="note"><b>' + t + '</b>' + esc(n) + '</div>';
+      });
+    }
+    h += '</div><div class="opts">';
+    node.opts.forEach(function(o,i){
+      h += '<button class="opt' + (i > 0 ? " b2" : "") + '" onclick="choose(' + i + ')">' + esc(o.t) + '</button>';
+    });
+    h += '</div>';
+    el.innerHTML = h;
+  }
+  window.scrollTo(0,0);
+}
+
+function choose(i){
+  const o = NODES[cur()].opts[i];
+  if(o.dev){ device = o.dev; }
+  history.push(o.n);
+  render();
+}
+function goBack(){
+  if(history.length > 1){
+    history.pop();
+    if(history.length === 1){ device = ""; }
+    render();
+  }
+}
+function restart(){ history = ["start"]; device = ""; render(); }
+
+render();
+
+if("serviceWorker" in navigator){
+  window.addEventListener("load", function(){
+    navigator.serviceWorker.register("sw.js").catch(function(){});
+  });
+}
+</script>
+</body>
+</html>
